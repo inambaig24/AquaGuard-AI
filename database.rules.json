@@ -1,0 +1,34 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false,
+        "settings": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChildren(['pumpOnThresholdPercent', 'pumpOffThresholdPercent', 'tdsWarningPpm', 'turbidityWarningNtu']) && newData.child('pumpOnThresholdPercent').isNumber() && newData.child('pumpOnThresholdPercent').val() >= 0 && newData.child('pumpOnThresholdPercent').val() <= 100 && newData.child('pumpOffThresholdPercent').isNumber() && newData.child('pumpOffThresholdPercent').val() >= 0 && newData.child('pumpOffThresholdPercent').val() <= 100 && newData.child('pumpOnThresholdPercent').val() < newData.child('pumpOffThresholdPercent').val() && newData.child('tdsWarningPpm').isNumber() && newData.child('tdsWarningPpm').val() > 0 && newData.child('turbidityWarningNtu').isNumber() && newData.child('turbidityWarningNtu').val() > 0",
+          "groundTank": {
+            "heightCm": { ".validate": "newData.isNumber() && newData.val() > 0" },
+            "capacityLitres": { ".validate": "newData.isNumber() && newData.val() > 0" },
+            "$other": { ".validate": false }
+          },
+          "rooftopTank": {
+            "heightCm": { ".validate": "newData.isNumber() && newData.val() > 0" },
+            "capacityLitres": { ".validate": "newData.isNumber() && newData.val() > 0" },
+            "$other": { ".validate": false }
+          },
+          "pumpOnThresholdPercent": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+          "pumpOffThresholdPercent": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+          "tdsWarningPpm": { ".validate": "newData.isNumber() && newData.val() > 0" },
+          "turbidityWarningNtu": { ".validate": "newData.isNumber() && newData.val() > 0" },
+          "$other": { ".validate": false }
+        },
+        "telemetry": {
+          ".write": false
+        }
+      }
+    }
+  }
+}
