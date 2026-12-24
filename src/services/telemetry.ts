@@ -51,7 +51,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function parseLiveTelemetry(value: unknown): TelemetrySnapshot {
-  if (isRecord(value) && value.source !== undefined && value.source !== "hardware") {
+  if (value !== null && value !== undefined && (!isRecord(value) || value.source !== "hardware")) {
     throw new Error("The live telemetry node must contain hardware data, not simulated data.");
   }
   return parseTelemetry(value);

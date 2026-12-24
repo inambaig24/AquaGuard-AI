@@ -34,11 +34,13 @@ These are public client configuration values; do not put service-account keys or
 After sign-in, the client uses Firebase `onValue` listeners for:
 
 - `users/{uid}/telemetry/latest` — live device-reported tank levels, pump state, flow, sensor connectivity, and water quality.
-- `users/{uid}/telemetry/history/{pushId}` — historical hardware snapshots read by the Water-level history and Historical analytics pages.
+- `users/{uid}/telemetry/history/{pushId}` — historical hardware snapshots read by the dashboard charts, Water-level history, and Historical analytics pages.
 - `users/{uid}/settings` — owner-saved tank, pump-threshold, and water-quality settings.
 - `users/{uid}/telemetry/alerts/{alertId}` — existing hardware/system alerts read by the Alerts page and dashboard preview.
 
 The hardware record fields and timestamp units are defined in [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md). Pump Management reads `pump.isOn`, `pump.mode`, `pump.updatedAt`, and recorded history; its automation thresholds are saved through the signed-in user's settings path. Missing or invalid readings remain unavailable; the live dashboard never fills them with demo values. Presentation Demo Mode is explicitly labeled and remains in-memory only.
+
+The login screen provides a password reset form that calls Firebase Authentication's email reset flow. Live dashboard readings show the latest available telemetry timestamp and are marked stale after five minutes without a fresh hardware timestamp. Firebase history charts display only stored records marked `source: "hardware"`.
 
 `database.rules.json` denies unauthenticated access, scopes reads to each authenticated user's own node, permits that owner to write validated settings, and denies client writes to telemetry. This supports the live read listeners without granting public access or allowing browser/firmware telemetry writes. Do not broaden these rules to enable device ingestion; use a trusted backend or separately reviewed, narrowly authenticated design. Rules have not been deployed as part of this integration.
 

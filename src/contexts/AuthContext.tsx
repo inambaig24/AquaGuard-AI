@@ -11,6 +11,7 @@ import type { User } from "firebase/auth";
 import {
   firebaseConfigured,
   register as registerWithFirebase,
+  resetPassword as resetPasswordWithFirebase,
   signIn as signInWithFirebase,
   signOutCurrentUser,
   watchAuth,
@@ -22,6 +23,7 @@ type AuthContextValue = {
   configured: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -50,11 +52,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
       registerWithFirebase(email.trim(), password),
     [],
   );
+  const resetPassword = useCallback(
+    (email: string) => resetPasswordWithFirebase(email.trim()),
+    [],
+  );
   const logout = useCallback(() => signOutCurrentUser(), []);
 
   const value = useMemo(
-    () => ({ user, loading, configured: firebaseConfigured, login, register, logout }),
-    [user, loading, login, register, logout],
+    () => ({ user, loading, configured: firebaseConfigured, login, register, resetPassword, logout }),
+    [user, loading, login, register, resetPassword, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -75,7 +81,7 @@ export type AuthErrorDetails = {
 
 export function getAuthErrorDetails(
   error: unknown,
-  action: "login" | "register",
+  action: "login" | "register" | "reset",
 ): AuthErrorDetails {
   const code =
     error && typeof error === "object" && "code" in error &&
@@ -96,9 +102,11 @@ export function getAuthErrorDetails(
       message = "Choose a stronger password that meets the password requirements.";
       break;
     case "auth/wrong-password":
-    case "auth/user-not-found":
     case "auth/invalid-credential":
       message = "The email or password is incorrect.";
+      break;
+    case "auth/user-not-found":
+      message = action === "reset" ? "No account was found for this email address." : "The email or password is incorrect.";
       break;
     case "auth/user-disabled":
       message = "This account has been disabled. Contact your administrator.";
@@ -124,11 +132,15 @@ export function getAuthErrorDetails(
       } else if (code) {
         message = action === "register"
           ? "Firebase rejected the registration request. Review the error code and Firebase project settings."
-          : "Firebase rejected the sign-in request. Review the error code and Firebase project settings.";
+          : action === "reset"
+            ? "Firebase could not send the password reset email. Review the error code and Firebase project settings."
+            : "Firebase rejected the sign-in request. Review the error code and Firebase project settings.";
       } else {
         message = action === "register"
           ? "The registration request failed before Firebase returned an error code. Check your connection and Firebase configuration."
-          : "The sign-in request failed before Firebase returned an error code. Check your connection and Firebase configuration.";
+          : action === "reset"
+            ? "The password reset request failed before Firebase returned an error code. Check your connection and Firebase configuration."
+            : "The sign-in request failed before Firebase returned an error code. Check your connection and Firebase configuration.";
       }
     }
   }

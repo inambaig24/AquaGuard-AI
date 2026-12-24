@@ -1515,6 +1515,22 @@ body {
   font-weight: 700;
 }
 .auth-switch:disabled { opacity: .55; }
+.auth-forgot {
+  align-self: flex-end;
+  margin-top: -9px;
+  color: #087f82;
+  font-size: 10px;
+  font-weight: 700;
+}
+.auth-success {
+  padding: 11px 12px;
+  color: #0b785d;
+  background: #e5f7f1;
+  border: 1px solid #c9eadc;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 1.5;
+}
 .auth-security-note {
   display: flex;
   align-items: center;

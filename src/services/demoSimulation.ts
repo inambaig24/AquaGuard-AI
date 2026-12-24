@@ -113,6 +113,7 @@ export function createDemoSnapshot(now = Date.now()): DemoSnapshot {
     pumpUpdatedAt: new Date(now).toISOString(),
     flowLitresPerMinute: 12.2,
     totalFlowLitres: null,
+    flowUpdatedAt: new Date(now).toISOString(),
     sensorStatus: null,
     quality: {
       tdsPpm: 285,

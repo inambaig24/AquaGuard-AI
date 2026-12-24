@@ -408,7 +408,7 @@ function PageContent({
 }) {
   const activeTelemetry = demoMode ? demoSnapshot.telemetry : telemetry;
   switch (page) {
-    case "dashboard": return <DashboardPage data={activeTelemetry} settings={settings} databaseConnected={databaseConnected} liveStatus={liveStatus} demoMode={demoMode} demoSnapshot={demoSnapshot} demoRunning={demoRunning} alerts={alerts} alertsLoading={alertsLoading} alertsError={alertsError} readAlertIds={readAlertIds} onMarkAlertRead={onMarkAlertRead} onDemoStart={onDemoStart} onDemoPause={onDemoPause} onDemoReset={onDemoReset} onDemoScenario={onDemoScenario} onOpenSettings={onOpenSettings} />;
+    case "dashboard": return <DashboardPage uid={uid} data={activeTelemetry} settings={settings} databaseConnected={databaseConnected} liveStatus={liveStatus} demoMode={demoMode} demoSnapshot={demoSnapshot} demoRunning={demoRunning} alerts={alerts} alertsLoading={alertsLoading} alertsError={alertsError} readAlertIds={readAlertIds} onMarkAlertRead={onMarkAlertRead} onDemoStart={onDemoStart} onDemoPause={onDemoPause} onDemoReset={onDemoReset} onDemoScenario={onDemoScenario} onOpenSettings={onOpenSettings} />;
     case "tanks": return <TanksPage data={activeTelemetry} settings={settings} databaseConnected={databaseConnected} demoMode={demoMode} demoSnapshot={demoSnapshot} />;
     case "pump": return <PumpPage uid={uid} data={activeTelemetry} settings={settings} databaseConnected={databaseConnected} demoMode={demoMode} demoSnapshot={demoSnapshot} onDemoScenario={onDemoScenario} onOpenSettings={onOpenSettings} />;
     case "prediction": return <PredictionPage demoMode={demoMode} demoSnapshot={demoSnapshot} />;

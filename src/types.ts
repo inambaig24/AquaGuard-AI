@@ -111,6 +111,7 @@ export interface TelemetrySnapshot {
   pumpUpdatedAt: string | null;
   flowLitresPerMinute: number | null;
   totalFlowLitres: number | null;
+  flowUpdatedAt: string | null;
   sensorStatus: SensorStatusRecord | null;
   quality: WaterQualityReading | null;
   receivedAt: string | null;
@@ -168,6 +169,7 @@ export const EMPTY_TELEMETRY: TelemetrySnapshot = {
   pumpUpdatedAt: null,
   flowLitresPerMinute: null,
   totalFlowLitres: null,
+  flowUpdatedAt: null,
   sensorStatus: null,
   quality: null,
   receivedAt: null,
@@ -259,6 +261,7 @@ export function parseTelemetry(value: unknown): TelemetrySnapshot {
     pumpUpdatedAt: timestampString(pump?.updatedAt ?? record.pumpUpdatedAt),
     flowLitresPerMinute: nonNegativeOrNull(record.flowLitresPerMinute ?? flow?.litresPerMinute),
     totalFlowLitres: nonNegativeOrNull(record.totalFlowLitres ?? flow?.totalLitres),
+    flowUpdatedAt: timestampString(flow?.updatedAt ?? record.flowUpdatedAt),
     sensorStatus: parseSensorStatus(record.sensorStatus),
     quality: quality
       ? {

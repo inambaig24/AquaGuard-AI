@@ -3,6 +3,7 @@ import {
   createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   type Auth,
@@ -49,6 +50,11 @@ export async function signIn(email: string, password: string): Promise<void> {
 export async function register(email: string, password: string): Promise<void> {
   if (!auth) throw new Error("Firebase Authentication is not configured.");
   await createUserWithEmailAndPassword(auth, email, password);
+}
+
+export async function resetPassword(email: string): Promise<void> {
+  if (!auth) throw new Error("Firebase Authentication is not configured.");
+  await sendPasswordResetEmail(auth, email);
 }
 
 export async function signOutCurrentUser(): Promise<void> {

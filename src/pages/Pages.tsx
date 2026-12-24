@@ -59,17 +59,41 @@ function AuthPage({
   mode: "login" | "register";
   onSwitch: () => void;
 }) {
-  const { configured, login, register } = useAuth();
+  const { configured, login, register, resetPassword } = useAuth();
   const isRegistration = mode === "register";
+  const [resetMode, setResetMode] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<AuthErrorDetails | null>(null);
+  const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
+
+  async function submitReset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setSuccess("");
+    const normalizedEmail = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setError({ code: null, message: "Enter a valid email address." });
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await resetPassword(normalizedEmail);
+      setSuccess("If an account exists for this address, Firebase has sent a password reset email.");
+    } catch (reason: unknown) {
+      setError(getAuthErrorDetails(reason, "reset"));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setSuccess("");
 
     if (isRegistration && password !== confirmPassword) {
       setError({ code: null, message: "Your passwords don't match." });
@@ -113,10 +137,34 @@ function AuthPage({
         <Card className="auth-card">
           <div className="auth-card-kicker">PERSONAL WORKSPACE</div>
           <div className="auth-card-icon"><LockKeyhole size={20} /></div>
-          <h2>{isRegistration ? "Create your account" : "Welcome back"}</h2>
-          <p>{isRegistration ? "Set up your secure AquaGuard account." : "Sign in to continue to your AquaGuard workspace."}</p>
+          <h2>{resetMode ? "Reset your password" : isRegistration ? "Create your account" : "Welcome back"}</h2>
+          <p>{resetMode ? "Enter the email address associated with your AquaGuard account." : isRegistration ? "Set up your secure AquaGuard account." : "Sign in to continue to your AquaGuard workspace."}</p>
           {configured ? (
-            <form onSubmit={submit} className="auth-form">
+            resetMode ? (
+            <form onSubmit={submitReset} className="auth-form">
+              <label className="field">
+                <span>Email address</span>
+                <input
+                  type="email"
+                  name="reset-email"
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                />
+              </label>
+              {error && <div className="form-error auth-error" role="alert" aria-live="polite"><span>{error.message}</span>{error.code && <small>Firebase error code: <code>{error.code}</code></small>}</div>}
+              {success && <div className="auth-success" role="status" aria-live="polite">{success}</div>}
+              <button className="button button-primary button-full auth-submit" disabled={busy}>
+                {busy ? <><LoaderCircle size={16} className="auth-spinner" /> Sending email…</> : "Send reset email"}
+              </button>
+              <button type="button" className="text-button auth-switch" onClick={() => { setResetMode(false); setError(null); setSuccess(""); }} disabled={busy}>
+                Return to sign in
+              </button>
+            </form>
+            ) : <form onSubmit={submit} className="auth-form">
               <label className="field">
                 <span>Email address</span>
                 <input
@@ -142,6 +190,7 @@ function AuthPage({
                   required
                 />
               </label>
+              {!isRegistration && <button type="button" className="text-button auth-forgot" onClick={() => { setResetMode(true); setError(null); setSuccess(""); }} disabled={busy}>Forgot Password?</button>}
               {isRegistration && (
                 <label className="field">
                   <span>Confirm password</span>
@@ -290,7 +339,10 @@ function AlertFeed({
   );
 }
 
+const TELEMETRY_STALE_AFTER_MS = 5 * 60 * 1000;
+
 export function DashboardPage({
+  uid,
   data,
   settings,
   databaseConnected,
@@ -309,6 +361,7 @@ export function DashboardPage({
   onDemoScenario,
   onOpenSettings,
 }: {
+  uid: string;
   data: TelemetrySnapshot;
   settings: SystemSettings;
   databaseConnected: boolean;
@@ -327,13 +380,27 @@ export function DashboardPage({
   onDemoScenario: (scenario: DemoScenario) => void;
   onOpenSettings: () => void;
 }) {
+  const historyState = useHardwareHistory(uid, demoMode);
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentTime(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const groundLevel = data.groundTank?.levelPercent;
   const rooftopLevel = data.rooftopTank?.levelPercent;
-  const lastUpdated = data.receivedAt
-    ?? data.groundTank?.updatedAt
-    ?? data.rooftopTank?.updatedAt
-    ?? data.quality?.updatedAt
-    ?? null;
+  const telemetryTimes = [
+    data.receivedAt,
+    data.groundTank?.updatedAt,
+    data.rooftopTank?.updatedAt,
+    data.pumpUpdatedAt,
+    data.flowUpdatedAt,
+    data.quality?.updatedAt,
+  ]
+    .map((value) => value ? Date.parse(value) : Number.NaN)
+    .filter(Number.isFinite);
+  const lastUpdatedMs = telemetryTimes.length ? Math.max(...telemetryTimes) : null;
+  const lastUpdated = lastUpdatedMs === null ? null : new Date(lastUpdatedMs).toISOString();
   const liveDataAvailable = [
     groundLevel,
     rooftopLevel,
@@ -342,6 +409,10 @@ export function DashboardPage({
     data.quality?.tdsPpm,
     data.quality?.turbidityNtu,
   ].some((value) => value !== null && value !== undefined);
+  const telemetryIsStale = !demoMode
+    && liveDataAvailable
+    && lastUpdatedMs !== null
+    && currentTime - lastUpdatedMs > TELEMETRY_STALE_AFTER_MS;
   const readingTone = (available: boolean): "green" | "blue" | "amber" => demoMode ? "blue" : available ? "green" : "amber";
   const readingLabel = (available: boolean) => demoMode ? "Simulated" : available ? "Data received" : "No reading";
   const liveBadge = liveStatus === "error"
@@ -353,10 +424,10 @@ export function DashboardPage({
         : { label: "LIVE · NO READINGS", tone: "amber" as const };
   return (
     <div className="page-stack">
-      <PageHeading eyebrow="AQUAGUARD / OVERVIEW" title="System overview" description="A clear view of your dual-tank system, updated when connected readings are received." action={demoMode ? <Badge tone="blue" dot>DEMO MODE — SIMULATED DATA</Badge> : <Badge tone={liveBadge.tone} dot>{liveBadge.label}</Badge>} />
-      <ConnectionNotice connected={!demoMode && liveStatus === "connected"} message={demoMode ? "DEMO · Presentation simulation only · Hardware is not connected and live Firebase readings are not displayed" : liveStatus === "loading" ? "LIVE · Connecting to your account's Realtime Database…" : liveStatus === "error" ? "LIVE · Firebase could not provide telemetry. Review the access error above; no simulated values are substituted." : liveDataAvailable ? "LIVE · Hardware-reported telemetry · Device heartbeat is not independently verified" : "LIVE · Realtime Database listener is active, but no sensor readings have been reported. Missing values are not estimated."} />
+      <PageHeading eyebrow="AQUAGUARD / OVERVIEW" title="System overview" description="A clear view of your dual-tank system, updated when connected readings are received." action={demoMode ? <Badge tone="blue" dot>DEMO MODE — SIMULATED DATA</Badge> : <Badge tone={telemetryIsStale ? "amber" : liveBadge.tone} dot>{telemetryIsStale ? "LIVE · STALE DATA" : liveBadge.label}</Badge>} />
+      <ConnectionNotice connected={!demoMode && liveStatus === "connected" && !telemetryIsStale} message={demoMode ? "DEMO · Presentation simulation only · Hardware is not connected and live Firebase readings are not displayed" : liveStatus === "loading" ? "LIVE · Connecting to your account's Realtime Database…" : liveStatus === "error" ? "LIVE · Firebase could not provide telemetry. Review the access error above; no simulated values are substituted." : telemetryIsStale ? "LIVE · The latest received hardware readings are stale (over 5 minutes old). Values are retained but may no longer reflect current conditions." : liveDataAvailable ? "LIVE · Hardware-reported telemetry · Device heartbeat is not independently verified" : "LIVE · Realtime Database listener is active, but no sensor readings have been reported. Missing values are not estimated."} />
       <SystemDiagram data={data} settings={settings} databaseConnected={databaseConnected} demoMode={demoMode} demoSnapshot={demoSnapshot} demoRunning={demoRunning} />
-      <DemoControlPanel demoMode={demoMode} running={demoRunning} liveDataAvailable={liveDataAvailable} lastUpdated={demoMode ? demoSnapshot.updatedAt : lastUpdated} onStart={onDemoStart} onPause={onDemoPause} onReset={onDemoReset} onScenario={onDemoScenario} onOpenSettings={onOpenSettings} />
+      <DemoControlPanel demoMode={demoMode} running={demoRunning} liveDataAvailable={liveDataAvailable} lastUpdated={demoMode ? demoSnapshot.updatedAt : lastUpdated} stale={telemetryIsStale} onStart={onDemoStart} onPause={onDemoPause} onReset={onDemoReset} onScenario={onDemoScenario} onOpenSettings={onOpenSettings} />
       <div className="metrics-grid dashboard-metrics-grid">
         <MetricCard label="Ground tank level" value={groundLevel == null ? "—" : `${Math.round(groundLevel)}`} unit={groundLevel == null ? "" : "%"} icon={<Droplet size={18} />} detail={demoMode ? "Illustrative ground-tank level" : groundLevel == null ? "Waiting for ground tank data" : "Latest received sensor reading"} status={{ label: readingLabel(groundLevel != null), tone: readingTone(groundLevel != null) }} />
         <MetricCard label="Rooftop tank level" value={rooftopLevel == null ? "—" : `${Math.round(rooftopLevel)}`} unit={rooftopLevel == null ? "" : "%"} icon={<Waves size={18} />} detail={demoMode ? "Illustrative rooftop-tank level" : rooftopLevel == null ? "Waiting for rooftop tank data" : "Latest received sensor reading"} status={{ label: readingLabel(rooftopLevel != null), tone: readingTone(rooftopLevel != null) }} />
@@ -366,9 +437,9 @@ export function DashboardPage({
         <MetricCard label="System health" value={demoMode ? "Simulation" : "Unverified"} icon={<Activity size={18} />} detail={demoMode ? "No physical health check is running" : "Hardware health is not independently verified"} status={{ label: demoMode ? "Demo only" : "Unverified", tone: demoMode ? "blue" : "amber" }} />
       </div>
       <div className="dashboard-analytics-grid">
-        <Card><CardHeading title="Tank level history" description={demoMode ? "Ground and rooftop · simulated telemetry" : "Recorded sensor levels"} action={demoMode ? <Badge tone="blue">DEMO TREND</Badge> : undefined} /><ChartEmpty title="No tank history" description="Tank level trends will appear when sensor data is available." data={demoSnapshot.history} demo={demoMode} series={["ground", "rooftop"]} unit="%" /></Card>
-        <Card><CardHeading title="Pump activity" description={demoMode ? "Simulated pump state" : "Recorded pump state"} action={demoMode ? <Badge tone="blue">DEMO</Badge> : undefined} /><ChartEmpty title="No pump history" description="Pump activity will appear when connected telemetry is available." data={demoSnapshot.history} demo={demoMode} series={["pump"]} /></Card>
-        <Card><CardHeading title="Water consumption" description={demoMode ? "Estimated · not metered" : "Recorded consumption"} action={demoMode ? <Badge tone="blue">DEMO</Badge> : undefined} /><ChartEmpty title="No consumption history" description="Consumption trends require a connected flow meter." data={demoSnapshot.history} demo={demoMode} series={["consumption"]} unit="L" /></Card>
+        <Card><CardHeading title="Tank level history" description={demoMode ? "Ground and rooftop · simulated telemetry" : "Recorded sensor levels"} action={demoMode ? <Badge tone="blue">DEMO TREND</Badge> : undefined} />{demoMode ? <ChartEmpty title="No tank history" description="Tank level trends will appear when sensor data is available." data={demoSnapshot.history} demo series={["ground", "rooftop"]} unit="%" /> : <HardwareHistoryChart entries={historyState.entries} loading={historyState.loading} error={historyState.error} series={["ground", "rooftop"]} emptyTitle="No tank history" emptyDescription="Tank level trends will appear when hardware history records are available." />}</Card>
+        <Card><CardHeading title="Pump activity" description={demoMode ? "Simulated pump state" : "Recorded pump state"} action={demoMode ? <Badge tone="blue">DEMO</Badge> : undefined} />{demoMode ? <ChartEmpty title="No pump history" description="Pump activity will appear when connected telemetry is available." data={demoSnapshot.history} demo series={["pump"]} /> : <HardwareHistoryChart entries={historyState.entries} loading={historyState.loading} error={historyState.error} series={["pump"]} emptyTitle="No pump history" emptyDescription="Pump activity will appear when timestamped hardware pump records are available." />}</Card>
+        <Card><CardHeading title="Water consumption" description={demoMode ? "Estimated · not metered" : "Cumulative flow-meter total"} action={demoMode ? <Badge tone="blue">DEMO</Badge> : undefined} />{demoMode ? <ChartEmpty title="No consumption history" description="Consumption trends require a connected flow meter." data={demoSnapshot.history} demo series={["consumption"]} unit="L" /> : <HardwareHistoryChart entries={historyState.entries} loading={historyState.loading} error={historyState.error} series={["totalFlowLitres"]} emptyTitle="No metered history" emptyDescription="Cumulative water consumption will appear when hardware history includes flow-meter totals." />}</Card>
       </div>
       <div className="dashboard-grid">
         <div className="dashboard-side">
@@ -418,6 +489,91 @@ export function DashboardPage({
   );
 }
 
+type HardwareChartSeries = "ground" | "rooftop" | "pump" | "totalFlowLitres";
+
+const hardwareChartLabels: Record<HardwareChartSeries, { name: string; color: string }> = {
+  ground: { name: "Ground tank", color: "#0878b9" },
+  rooftop: { name: "Rooftop tank", color: "#0d9488" },
+  pump: { name: "Pump state", color: "#d99b37" },
+  totalFlowLitres: { name: "Meter total", color: "#18a999" },
+};
+
+function HardwareHistoryChart({
+  entries,
+  loading,
+  error,
+  series,
+  emptyTitle,
+  emptyDescription,
+}: {
+  entries: TelemetryHistoryEntry[];
+  loading: boolean;
+  error: string;
+  series: HardwareChartSeries[];
+  emptyTitle: string;
+  emptyDescription: string;
+}) {
+  if (loading) {
+    return <div className="history-loading" role="status"><LoaderCircle className="auth-spinner" size={18} />Loading hardware history…</div>;
+  }
+  if (error) {
+    return <EmptyState compact title="History could not be loaded" description={error} />;
+  }
+
+  const chartData = entries.map((entry) => ({
+    timestamp: entry.timestamp,
+    ground: entry.telemetry.groundTank?.levelPercent ?? null,
+    rooftop: entry.telemetry.rooftopTank?.levelPercent ?? null,
+    pump: entry.telemetry.pumpOn === null ? null : Number(entry.telemetry.pumpOn),
+    totalFlowLitres: entry.telemetry.totalFlowLitres,
+  }));
+  const hasData = chartData.some((point) => series.some((key) => point[key] !== null));
+  if (!hasData) {
+    return <EmptyState compact title={emptyTitle} description={emptyDescription} />;
+  }
+
+  return (
+    <div className="chart-empty has-chart-data">
+      <div className="chart-placeholder">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={chartData} margin={{ top: 12, right: 18, bottom: 3, left: 0 }}>
+            <CartesianGrid stroke="#edf1f5" strokeDasharray="4 5" />
+            <XAxis dataKey="timestamp" tickFormatter={(value: number) => new Date(value).toLocaleDateString([], { month: "short", day: "numeric" })} minTickGap={24} tick={{ fill: "#91a0b2", fontSize: 11 }} />
+            <YAxis domain={series.includes("pump") ? [0, 1] : ["auto", "auto"]} tick={{ fill: "#91a0b2", fontSize: 11 }} width={42} />
+            <Tooltip
+              labelFormatter={(value) => formatHistoryTimestamp(Number(value))}
+              formatter={(value: number | string, name: string) => {
+                const key = series.find((item) => hardwareChartLabels[item].name === name);
+                if (key === "pump") return [Number(value) === 1 ? "Running" : "Stopped", name];
+                const suffix = key === "totalFlowLitres" ? " L" : "%";
+                return [`${Number(value).toFixed(1)}${suffix}`, name];
+              }}
+              wrapperStyle={{ maxWidth: "calc(100vw - 24px)" }}
+              contentStyle={{ maxWidth: "calc(100vw - 24px)", overflowWrap: "anywhere", border: "1px solid #dce9ed", borderRadius: 10, boxShadow: "0 8px 24px #0b25451a" }}
+            />
+            <Legend verticalAlign="bottom" height={28} />
+            {series.map((key) => (
+              <Area
+                key={key}
+                type={key === "pump" ? "stepAfter" : "monotone"}
+                dataKey={key}
+                name={hardwareChartLabels[key].name}
+                stroke={hardwareChartLabels[key].color}
+                fill={hardwareChartLabels[key].color}
+                fillOpacity={0.12}
+                strokeWidth={2}
+                dot={false}
+                connectNulls={false}
+                isAnimationActive
+              />
+            ))}
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
 function StatusRow({ icon, label, value, tone }: { icon: ReactNode; label: string; value: string; tone: "amber" | "neutral" | "green" | "blue" }) {
   return <div className="status-row"><span className="status-row-icon">{icon}</span><span>{label}</span><Badge tone={tone} dot>{value}</Badge></div>;
 }
@@ -437,6 +593,7 @@ function DemoControlPanel({
   running,
   liveDataAvailable,
   lastUpdated,
+  stale,
   onStart,
   onPause,
   onReset,
@@ -447,6 +604,7 @@ function DemoControlPanel({
   running: boolean;
   liveDataAvailable: boolean;
   lastUpdated: string | null;
+  stale: boolean;
   onStart: () => void;
   onPause: () => void;
   onReset: () => void;
@@ -455,14 +613,14 @@ function DemoControlPanel({
 }) {
   const updatedAt = lastUpdated ? new Date(lastUpdated) : null;
   const updatedLabel = updatedAt && Number.isFinite(updatedAt.getTime())
-    ? updatedAt.toLocaleTimeString()
-    : "—";
+    ? updatedAt.toLocaleString()
+    : "No timestamp received";
   return (
     <Card className="demo-control-card">
       <CardHeading
         title="Demo Control Panel"
         description="Safe presentation controls for simulated sensor and pump behavior."
-        action={<Badge tone={demoMode ? "blue" : liveDataAvailable ? "green" : "amber"} dot>{demoMode ? running ? "DEMO RUNNING" : "DEMO PAUSED" : liveDataAvailable ? "LIVE · TELEMETRY RECEIVED" : "LIVE · WAITING FOR READINGS"}</Badge>}
+        action={<Badge tone={demoMode ? "blue" : stale ? "amber" : liveDataAvailable ? "green" : "amber"} dot>{demoMode ? running ? "DEMO RUNNING" : "DEMO PAUSED" : stale ? "LIVE · STALE DATA" : liveDataAvailable ? "LIVE · TELEMETRY RECEIVED" : "LIVE · WAITING FOR READINGS"}</Badge>}
       />
       <div className="demo-control-toolbar">
         <div className="demo-transport-controls">
@@ -470,7 +628,7 @@ function DemoControlPanel({
           <button className="button button-secondary" disabled={!demoMode || !running} onClick={onPause}><Pause size={15} />Pause Demo</button>
           <button className="button button-secondary" disabled={!demoMode} onClick={onReset}><RotateCcw size={15} />Reset Demo</button>
         </div>
-        <span className="demo-updated">Last updated: {updatedLabel}</span>
+        <span className="demo-updated">Last updated: {updatedLabel}{stale ? " · Stale" : ""}</span>
       </div>
       <div className="demo-scenario-controls" aria-label="Presentation scenarios">
         <button disabled={!demoMode} onClick={() => onScenario("low-water")}>Simulate Low Water</button>
